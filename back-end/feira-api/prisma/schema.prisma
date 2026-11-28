@@ -1,0 +1,119 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum StatusProduto {
+  DISPONIVEL
+  RESERVADO
+  INDISPONIVEL   // após entregue ou cancelado
+}
+
+enum StatusDoacao {
+  PENDENTE       // contato iniciado
+  CONCLUIDA      // item entregue
+  CANCELADA
+}
+
+model Usuario {
+  id_usuario   Int       @id @default(autoincrement())
+  nome         String
+  email        String    @unique
+  senhaHash    String
+  telefone     String?
+  cidade       String?
+  bairro       String?
+  avatarUrl    String?
+
+  produtos     Produto[]         // itens que o usuário doa
+  doacoesFeitas   Doacao[] @relation("DoacoesFeitas")     // onde atuou como doador
+  doacoesRecebidas Doacao[] @relation("DoacoesRecebidas") // onde atuou como receptor
+  mensagens        Mensagem[]
+
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+}
+
+model Categoria {
+  id_categoria Int      @id @default(autoincrement())
+  nome         String   @unique
+  produtos     Produto[]
+}
+
+model Produto {
+  id_produto   Int            @id @default(autoincrement())
+  titulo       String
+  descricao    String
+  condicao     String?        // ex.: novo, pouco uso… (pode virar enum depois)
+  imagemUrl    String?
+  status       StatusProduto  @default(DISPONIVEL)
+  quantidade   Int            @default(1)
+
+  cidade       String?
+  bairro       String?
+  endereco     String?
+
+  doadorId     Int
+  categoriaId  Int
+  doador       Usuario   @relation(fields: [doadorId], references: [id_usuario])
+  categoria    Categoria @relation(fields: [categoriaId], references: [id_categoria])
+
+  // quando o item for doado, o registro da doação fica em Doacao
+  doacoes      Doacao[]
+
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@index([status, categoriaId, cidade])
+  @@index([doadorId])
+  @@index([categoriaId])
+}
+
+model Doacao {
+  id_doacao    Int           @id @default(autoincrement())
+  status       StatusDoacao  @default(PENDENTE)
+  quantidade   Int           @default(1)
+  observacao   String?
+  criadaEm     DateTime      @default(now())
+  concluidaEm  DateTime?
+
+  produtoId    Int
+  doadorId     Int
+  receptorId   Int?
+
+  produto      Produto  @relation(fields: [produtoId], references: [id_produto])
+  doador       Usuario  @relation("DoacoesFeitas", fields: [doadorId], references: [id_usuario])
+  receptor     Usuario? @relation("DoacoesRecebidas", fields: [receptorId], references: [id_usuario])
+
+  mensagens    Mensagem[]
+
+  @@index([produtoId, status])
+  @@index([doadorId, status])
+  @@index([receptorId, status])
+}
+
+model Mensagem {
+  id_mensagem  Int       @id @default(autoincrement())
+  conteudo     String
+  enviadoEm    DateTime  @default(now())
+
+  autorId      Int
+  doacaoId     Int
+
+  autor        Usuario   @relation(fields: [autorId], references: [id_usuario])
+  doacao       Doacao    @relation(fields: [doacaoId], references: [id_doacao], onDelete: Cascade)
+
+  @@index([doacaoId, enviadoEm])
+  @@index([autorId])
+}
+
